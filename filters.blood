@@ -1,0 +1,72 @@
+/// Filter an RGBA frame in place.
+/// kind: 0 none, 1 mono, 2 sepia, 3 invert, 4 warm, 5 cool.
+/// bright: -100..100. contrast and sat are percentages (100 = unchanged).
+@export("filter")
+pub fn filter(mut px: [u8], kind: u32, bright: i32, contrast: i32, sat: i32) {
+    let n = px.len() / 4
+    for p in 0..n {
+        let i = p * 4
+        let mut_r = px[i].to_i64()
+        let g0 = px[i + 1].to_i64()
+        let b0 = px[i + 2].to_i64()
+        let y = (mut_r * 77 + g0 * 150 + b0 * 29) / 256
+        let s = sat.to_i64()
+        let c = contrast.to_i64()
+        let br = bright.to_i64()
+        let r = (y + (mut_r - y) * s / 100 - 128) * c / 100 + 128 + br
+        let g = (y + (g0 - y) * s / 100 - 128) * c / 100 + 128 + br
+        let b = (y + (b0 - y) * s / 100 - 128) * c / 100 + 128 + br
+        let l = (r * 77 + g * 150 + b * 29) / 256
+        let (nr, ng, nb) = match kind {
+            1 => (l, l, l),
+            2 => (l + 40, l + 15, l - 20),
+            3 => (255 - r, 255 - g, 255 - b),
+            4 => (r + 25, g + 5, b - 25),
+            5 => (r - 25, g, b + 30),
+            _ => (r, g, b),
+        }
+        px[i] = byte(nr)
+        px[i + 1] = byte(ng)
+        px[i + 2] = byte(nb)
+    }
+}
+
+fn byte(v: i64) -> u8 { std.num.clamp(v, 0, 255).to_u8() }
+
+test "mono makes channels equal and keeps alpha" {
+    let mut_px: Vec<u8> = [200, 10, 10, 255]
+    filter(mut mut_px, 1, 0, 100, 100)
+    assert mut_px[0] == mut_px[1] && mut_px[1] == mut_px[2] && mut_px[3] == 255
+}
+
+/// How far (in pixels) the scene moved left between two RGBA frames of width `w`.
+@export("shift")
+pub fn shift(a: [u8], b: [u8], w: u64) -> u64 {
+    let h = a.len() / 4 / w
+    let mut_best: u64 = 0
+    let lowest: u64 = std.u64.MAX
+    for d in 0..w / 3 {
+        let sum: u64 = 0
+        for y in 0..h {
+            for x in 0..w - d {
+                let i = (y * w + x + d) * 4 + 1
+                let j = (y * w + x) * 4 + 1
+                sum += std.num.max(a[i], b[j]).to_u64() - std.num.min(a[i], b[j]).to_u64()
+            }
+        }
+        let score = sum * 1000 / ((w - d) * h)
+        if score < lowest {
+            lowest = score
+            mut_best = d
+        }
+    }
+    mut_best
+}
+
+test "shift finds a two pixel move" {
+    let a: Vec<u8> = Vec.filled(48, 0)
+    let b: Vec<u8> = Vec.filled(48, 0)
+    a[21] = 255
+    b[13] = 255
+    assert shift(a, b, 12) == 2
+}
