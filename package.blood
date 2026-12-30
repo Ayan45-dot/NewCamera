@@ -1,5 +1,0 @@
-Package {
-    name: "cam", ffi: Ffi { symbols: ["filter", "shift"] },
-    version: "0.1.0"
-    entry: "cam.main"
-}
